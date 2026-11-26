@@ -1,7 +1,14 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { SEASONS, OCCASIONS, COLOURS, CATEGORIES, FORMALITY } from "../lib/style-identity";
+import {
+  SEASONS,
+  OCCASIONS,
+  COLOURS,
+  CATEGORIES,
+  FORMALITY,
+  ONE_PER_OUTFIT_CATEGORIES,
+} from "../lib/style-identity";
 import {
   newId,
   norm,
@@ -13,6 +20,7 @@ import {
   FilterGroup,
   FilterButton,
   FilterSheet,
+  ItemPicker,
   toggleIn,
   outfitFacets,
   sortItemIdsByCategory,
@@ -199,6 +207,10 @@ export default function StyleTab({
       /* best-effort persistence only */
     }
   }
+
+  // Which saved look is open in the inline editor (one at a time).
+  const [editingLookId, setEditingLookId] = useState(null);
+  const [editSaving, setEditSaving] = useState(false);
 
   // Manual builder (flow M): no AI, just a picker.
   const [manualIds, setManualIds] = useState([]);
@@ -750,6 +762,61 @@ export default function StyleTab({
     if (ok) flash(`Renamed to "${trimmed}"`);
   }
 
+  // Edit a saved look in place: name, pieces, styling notes. Pieces changed =
+  // the AI's "why" and formula label described a different outfit, so they
+  // are dropped rather than left lying about it (the caller says so in the
+  // toast). An uncatalogued "NEW" anchor isn't in the picker; it is carried
+  // through untouched via `keepNew`.
+  async function saveLookEdit(look, { title, itemIds, notes, keepNew }) {
+    if (!unlocked) {
+      needAuth();
+      return;
+    }
+    if (itemIds.length + (keepNew ? 1 : 0) < 1) {
+      flash("A look needs at least one piece");
+      return;
+    }
+    const finalIds = keepNew ? [...itemIds, "NEW"] : itemIds;
+    const key = (ids) => ids.slice().sort().join("|");
+    const piecesChanged = key(finalIds) !== key(look.item_ids || []);
+    if (piecesChanged && !finalIds.includes("NEW")) {
+      const clash = looks.find(
+        (l) => l.id !== look.id && key(l.item_ids || []) === key(finalIds)
+      );
+      if (clash) {
+        flash(`That's the same set of pieces as "${clash.title}"`);
+        return;
+      }
+    }
+    setEditSaving(true);
+    const trimmedTitle = title.trim() || look.title || "Untitled look";
+    const ok = await save("looks", (cur) =>
+      (cur || []).map((l) => {
+        if (l.id !== look.id) return l;
+        const next = {
+          ...l,
+          title: trimmedTitle,
+          item_ids: finalIds,
+          styling_notes: notes.trim(),
+        };
+        if (piecesChanged) {
+          delete next.formula;
+          delete next.why;
+        }
+        return next;
+      })
+    );
+    setEditSaving(false);
+    if (ok) {
+      setEditingLookId(null);
+      flash(
+        piecesChanged && (look.why || look.formula)
+          ? `"${trimmedTitle}" updated - the old stylist explanation was cleared because the pieces changed`
+          : `"${trimmedTitle}" updated`
+      );
+    }
+  }
+
   async function dismissGap(lookId, gapIndex) {
     await save("looks", (cur) =>
       (cur || []).map((l) =>
@@ -1214,7 +1281,22 @@ export default function StyleTab({
             <div className={`results saved-looks ${looksView === "compact" ? "compact" : ""}`}>
               {[...filteredLooks]
                 .sort((a, b) => shuffleKey(a.id) - shuffleKey(b.id))
-                .map((l) => (
+                .map((l) =>
+                  editingLookId === l.id ? (
+                    <LookEditor
+                      key={l.id}
+                      look={l}
+                      pool={wardrobe.filter(
+                        (w) =>
+                          (w.status === "owned" && w.fitStatus !== "not_current") ||
+                          (l.item_ids || []).includes(w.id)
+                      )}
+                      byId={byId}
+                      saving={editSaving}
+                      onSave={(vals) => saveLookEdit(l, vals)}
+                      onCancel={() => setEditingLookId(null)}
+                    />
+                  ) : (
                   <OutfitCard
                     key={l.id}
                     o={l}
@@ -1229,6 +1311,9 @@ export default function StyleTab({
                         >
                           {packListIds.includes(l.id) ? "In pack list ✓" : "Add to pack list"}
                         </button>
+                        <button className="chip" onClick={() => setEditingLookId(l.id)}>
+                          Edit
+                        </button>
                         <button className="chip" onClick={() => renameLook(l)}>
                           Rename
                         </button>
@@ -1238,11 +1323,93 @@ export default function StyleTab({
                       </>
                     }
                   />
-                ))}
+                  )
+                )}
             </div>
           )}
         </>
       )}
+    </div>
+  );
+}
+
+// Inline editor for a saved look: swaps in for the card. Local draft state
+// only - nothing is written until Save. Warns (never blocks) when the draft
+// has two pieces from a one-per-outfit category, e.g. two jumpers.
+function LookEditor({ look, pool, byId, saving, onSave, onCancel }) {
+  const keepNew = (look.item_ids || []).includes("NEW");
+  const [title, setTitle] = useState(look.title || "");
+  const [ids, setIds] = useState(
+    [...new Set((look.item_ids || []).filter((id) => id !== "NEW"))]
+  );
+  const [notes, setNotes] = useState(look.styling_notes || "");
+  const piecesChanged =
+    ids.slice().sort().join("|") !==
+    (look.item_ids || []).filter((id) => id !== "NEW").slice().sort().join("|");
+
+  const clashes = ONE_PER_OUTFIT_CATEGORIES.map((c) => ({
+    category: c,
+    names: ids.filter((id) => byId[id]?.category === c).map((id) => byId[id].name),
+  })).filter((g) => g.names.length > 1);
+
+  return (
+    <div className="card outfit-card look-editor">
+      <div className="section-sub" style={{ marginTop: 0 }}>
+        Editing this look
+      </div>
+      <label className="meta" htmlFor={`le-title-${look.id}`}>
+        Name
+      </label>
+      <input
+        id={`le-title-${look.id}`}
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+        placeholder="Name this look"
+      />
+      <div className="meta" style={{ marginTop: 14 }}>
+        Pieces - tap one to remove it, search to add
+      </div>
+      <ItemPicker items={pool} selectedIds={ids} onChange={setIds} />
+      {keepNew && (
+        <p className="meta" style={{ marginTop: 8 }}>
+          The uncatalogued piece from the original photo stays in this look.
+        </p>
+      )}
+      {clashes.map((g) => (
+        <p className="look-editor-warn" key={g.category} role="status">
+          {g.names.length} pieces from {g.category} ({g.names.join(", ")}). That
+          is usually not wearable at once - fine if you know better.
+        </p>
+      ))}
+      <label className="meta" htmlFor={`le-notes-${look.id}`} style={{ marginTop: 14, display: "block" }}>
+        Styling notes
+      </label>
+      <textarea
+        id={`le-notes-${look.id}`}
+        rows={3}
+        value={notes}
+        onChange={(e) => setNotes(e.target.value)}
+        placeholder="Optional - a tuck, a belt, what to swap in"
+      />
+      {piecesChanged && (look.why || look.formula) && (
+        <p className="meta" style={{ marginTop: 8 }}>
+          Changing the pieces clears the original stylist explanation, since it
+          described a different outfit.
+        </p>
+      )}
+      <div className="row" style={{ marginTop: 14, marginBottom: 0, flexWrap: "wrap" }}>
+        <button
+          type="button"
+          className="btn"
+          disabled={saving}
+          onClick={() => onSave({ title, itemIds: ids, notes, keepNew })}
+        >
+          {saving ? "Saving…" : "Save changes"}
+        </button>
+        <button type="button" className="btn ghost" onClick={onCancel} disabled={saving}>
+          Cancel
+        </button>
+      </div>
     </div>
   );
 }

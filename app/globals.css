@@ -2873,3 +2873,20 @@ header.top.collapsed .top-nav .theme-btn svg {
   text-transform: uppercase;
   cursor: pointer;
 }
+
+/* Saved-look editor: replaces the card in place. In the 2- and 4-column
+   grids it spans the whole row so the picker has room. */
+.results.saved-looks .look-editor {
+  grid-column: 1 / -1;
+}
+.look-editor textarea {
+  width: 100%;
+  resize: vertical;
+}
+.look-editor-warn {
+  margin: 8px 0 0;
+  font-size: 0.85rem;
+  color: var(--muted);
+  border-left: 3px solid var(--accent, currentColor);
+  padding-left: 10px;
+}

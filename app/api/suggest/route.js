@@ -1,5 +1,6 @@
 import { getData, getImage, checkAuth } from "../../../lib/store";
 import { claude, hasClaude, imageBlock, parseJson } from "../../../lib/claude";
+import { ONE_PER_OUTFIT_CATEGORIES } from "../../../lib/style-identity";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
@@ -390,7 +391,8 @@ export async function POST(request) {
   // jumper" yet (both share this one category), so that case is parked in
   // IDEAS.md rather than guessed at from the name, same reasoning as the
   // dresses/layersOverDresses case below.
-  const ONE_PER_OUTFIT_CATEGORIES = ["Shoes", "Bags", "Sunglasses", "Belts", "Hats", "Gloves", "Skirts", "Knitwear & jumpers"];
+  // The list itself lives in lib/style-identity.js (shared with the saved-look
+  // editor's soft warning).
 
   // At most one "outer" leg covering per outfit (long trousers, shorts,
   // skorts, hot pants - whichever kind, only one), plus optionally one
