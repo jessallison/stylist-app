@@ -404,6 +404,8 @@ export default function Home() {
         try {
           const bgRes = await fetch("/api/bg-remove", {
             method: "POST",
+            // A hung request must not block the tagging that follows.
+            signal: AbortSignal.timeout(40_000),
             headers: {
               "Content-Type": "application/json",
               "x-admin-key": adminKey || "",

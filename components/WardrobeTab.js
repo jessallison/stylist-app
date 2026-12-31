@@ -213,6 +213,8 @@ export default function WardrobeTab({
     try {
       const res = await fetch("/api/bg-remove", {
         method: "POST",
+        // A hung request must not block the tagging that follows.
+        signal: AbortSignal.timeout(40_000),
         headers: { "Content-Type": "application/json", "x-admin-key": adminKey || "" },
         body: JSON.stringify({ dataUrl: rawDataUrl }),
       });
