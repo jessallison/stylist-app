@@ -26,8 +26,7 @@ Next.js (app router, no TypeScript, no CSS framework), Upstash Redis via REST
 with an in-memory fallback for local dev, one shared `ADMIN_PASSWORD`,
 deployed on Vercel from GitHub. Three pieces beyond that base stack: the
 Claude API (vision) for tag suggestions on entry, inspo classification, and
-the suggestion engine itself; remove.bg for wardrobe photo background
-cleanup; and Open-Meteo for today's weather (free, no key, no account,
+the suggestion engine itself; and Open-Meteo for today's weather (free, no key, no account,
 called straight from the browser - only the home city's coordinates ever
 leave it).
 
@@ -60,8 +59,7 @@ notes below).
    injected automatically.
 4. Settings → Environment Variables → add `ADMIN_PASSWORD` and
    `ANTHROPIC_API_KEY` (console.anthropic.com). Optional: `CLAUDE_MODEL` to
-   override the default (claude-sonnet-4-5), and `REMOVEBG_API_KEY`
-   (remove.bg) for wardrobe photo background cleanup.
+   override the default (claude-sonnet-4-5).
 5. Redeploy once. From then on: push to `main`, done.
 
 See `.env.example` for the full list. There's no automatic backup on
@@ -75,10 +73,9 @@ included in that JSON).
   on entry, approved by hand) + `status` (`owned` / `wanted`), `fitStatus`
   (`current` / `not_current` - kept but excluded from suggestions), and a
   `needsStyling` flag ("how" pieces). Photos accept HEIC (converted client-side
-  before upload) and are run through remove.bg on entry (new items and
-  product-pin "wanted" adds), composited onto white - best-effort, falls back
-  to the original photo silently on failure. Inspo and style-profile photos
-  are never touched.
+  before upload). Automatic background removal is switched off (see
+  `lib/bgremove.js`); cut items out on the phone first, and transparent
+  images are composited onto white.
 - `wanted` items are never assembled into outfits - they only surface in gap
   notes ("you've already got your eye on…").
 - Inspo items are auto-classified on ingest: outfit photo (primary Flow A

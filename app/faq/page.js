@@ -12,7 +12,7 @@ const LAYERS = [
   ["Hosting", "Vercel, free tier"],
   ["Database", "Upstash Redis, free tier, connected from inside Vercel"],
   ["Photo tagging", "Claude's vision API - suggests category, colour, season and style tags from a photo"],
-  ["Background cleanup", "A background-removal service, applied automatically to wardrobe photos"],
+  ["Background cleanup", "Not automatic for now - cut the item out on your phone before adding the photo"],
 ];
 
 const FAQS = [
