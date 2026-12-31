@@ -157,6 +157,9 @@ export default function WardrobeTab({
   // last-to-finish migration survived. Awaiting each step and folding both
   // renames into a single save() call removes the race entirely.
   const migrationRan = useRef(false);
+  // Bumped whenever the form opens or gets a new photo, so a slow reply for
+  // an earlier one is dropped instead of filling the wrong item.
+  const photoRun = useRef(0);
   useEffect(() => {
     if (migrationRan.current) return;
     migrationRan.current = true;
@@ -244,6 +247,8 @@ export default function WardrobeTab({
 
   async function startNew(rawDataUrl) {
     if (!requireUnlock()) return;
+    const run = ++photoRun.current;
+    setTagging(false);
     setForm(EMPTY_FORM);
     setNewTag("");
     setExcludeSearch("");
@@ -255,9 +260,17 @@ export default function WardrobeTab({
     setPhotoHash(h);
     setDupMatch(wardrobe.find((w) => w.hash === h) || null);
     const dataUrl = await cleanBackground(rawDataUrl);
+    if (run !== photoRun.current) return;
     setPhoto(dataUrl);
+    await suggestTags(dataUrl, run);
+  }
+
+  // AI-suggested tags, prefilled for approval - never saved unseen. Only
+  // fills fields that are still blank, so nothing typed or already saved is
+  // overwritten. Category, season and formality always hold a value: they
+  // count as blank only on a new item still showing the default.
+  async function suggestTags(dataUrl, run, isNew = true) {
     if (!data.ai) return;
-    // AI-suggested tags, prefilled for approval - never saved unseen.
     setTagging(true);
     try {
       const res = await fetch("/api/tag", {
@@ -265,24 +278,31 @@ export default function WardrobeTab({
         headers: { "Content-Type": "application/json", "x-admin-key": adminKey || "" },
         body: JSON.stringify({ image: dataUrl, kind: "wardrobe" }),
       });
+      if (run !== photoRun.current) return;
       if (res.ok) {
         const t = await res.json();
-        setForm((f) => ({
-          ...f,
-          name: t.name || f.name,
-          brand: t.brand || f.brand,
-          category: CATEGORIES.includes(t.category) ? t.category : f.category,
-          colours: (t.colours || []).filter((c) => COLOURS.includes(c)),
-          season: SEASONS.includes(t.season) ? t.season : f.season,
-          formality: FORMALITY.includes(t.formality) ? t.formality : f.formality,
-          tags: (t.tags || []).filter((x) => vocab.includes(x)),
-          notes: t.notes || "",
-        }));
+        if (run !== photoRun.current) return;
+        setForm((f) => {
+          const pick = (key, options) =>
+            isNew && f[key] === EMPTY_FORM[key] && options.includes(t[key]) ? t[key] : f[key];
+          return {
+            ...f,
+            name: f.name || t.name || "",
+            brand: f.brand || t.brand || "",
+            category: pick("category", CATEGORIES),
+            colours: f.colours.length ? f.colours : (t.colours || []).filter((c) => COLOURS.includes(c)),
+            season: pick("season", SEASONS),
+            formality: pick("formality", FORMALITY),
+            tags: f.tags.length ? f.tags : (t.tags || []).filter((x) => vocab.includes(x)),
+            notes: f.notes || t.notes || "",
+          };
+        });
         flash("Tags suggested - check and edit before saving");
       } else {
         flash("Tag suggestion failed - fill in by hand");
       }
     } catch {
+      if (run !== photoRun.current) return;
       flash("Tag suggestion failed - fill in by hand");
     }
     setTagging(false);
@@ -298,6 +318,8 @@ export default function WardrobeTab({
 
   function startEdit(item) {
     if (!requireUnlock()) return;
+    photoRun.current++;
+    setTagging(false);
     setForm({
       name: item.name,
       brand: item.brand || "",
@@ -564,10 +586,15 @@ export default function WardrobeTab({
                 className="btn ghost"
                 label={photo || original?.photoId ? "Replace photo" : "Add photo"}
                 onPhoto={async (raw) => {
+                  const run = ++photoRun.current;
+                  setTagging(false);
                   const h = await hashDataUrl(raw);
                   setPhotoHash(h);
                   setDupMatch(wardrobe.find((w) => w.hash === h && w.id !== editingId) || null);
-                  setPhoto(await cleanBackground(raw));
+                  const dataUrl = await cleanBackground(raw);
+                  if (run !== photoRun.current) return;
+                  setPhoto(dataUrl);
+                  await suggestTags(dataUrl, run, isNew);
                 }}
                 onError={flash}
               />
