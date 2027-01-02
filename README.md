@@ -59,7 +59,7 @@ notes below).
    injected automatically.
 4. Settings → Environment Variables → add `ADMIN_PASSWORD` and
    `ANTHROPIC_API_KEY` (console.anthropic.com). Optional: `CLAUDE_MODEL` to
-   override the default (claude-sonnet-4-5).
+   override the default (claude-sonnet-5-6).
 5. Redeploy once. From then on: push to `main`, done.
 
 See `.env.example` for the full list. There's no automatic backup on
